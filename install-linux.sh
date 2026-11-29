@@ -1,56 +1,41 @@
 #!/usr/bin/env bash
-#
-# install-linux.sh — ติดตั้งฟอนต์ไทยทั้งหมดในโฟลเดอร์นี้ (Linux / *BSD)
-#   - ไม่ต้องการสิทธิ์ราก (root) เหนือผู้ใช้ปัจจุบัน
-#   - คัดลอกไฟล์ไปยัง ~/.local/share/fonts/thai-font
-#   - รีเฟรชแคชฟอนต์ด้วย fc-cache (fontconfig)
-#
-# วิธีใช้:
-#   chmod +x install-linux.sh
-#   ./install-linux.sh
-#
-# สำหรับการติดตั้งระบบทั้งหมด (ทุกผู้ใช้) ให้ใช้ sudo และยกเลิกบรรทัด FONT_DIR ด้านล่าง
+# SPDX-License-Identifier: CC0-1.0
+# Install the collection for the current Linux user (no sudo required).
+# Fonts under needs-review/ are deliberately excluded.
 set -euo pipefail
 
-# โฟลเดอร์ต้นทาง = ไดเรกทอรีที่มีสคริปต์อยู่ (ไม่ใช่ PWD)
-SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+FONT_SOURCE_DIR="$SCRIPT_DIR/fonts"
+FONT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/thai-font"
 
-# โฟลเดอร์ปลายทาง (รองรับ XDG ด้วย)
-FONT_DIR="${XDG_DATA_HOME:-$HOME/.local/share/fonts}/thai-font"
-# --- ถอนการคอมเมนต์บรรทัดต่อไปหากต้องการติดตั้งแบบระบบทั้งหมด (ต้องการ sudo) ---
-# FONT_DIR="/usr/local/share/fonts/thai-font"
-
-mkdir -p "$FONT_DIR"
-
-echo "Source : $SRC_DIR"
-echo "Target : $FONT_DIR"
-
-# คัดลอกฟอนต์ทุกไฟล์ .ttf (ตัวอักษรเล็ก-ใหญ์ ให้จับคู่กัน)
-# ใช้ find + -print0/-d เพื่อรองรับชื่อไฟล์ที่มีช่องว่างและอักขระพิเศษ (@ # ~ ฯลฯ)
-count=0
-while IFS= read -r -d '' f; do
-    cp -f -- "$f" "$FONT_DIR/"
-    count=$((count + 1))
-done < <(find "$SRC_DIR" -maxdepth 1 -type f -iname '*.ttf' -print0 | sort -z)
-
-if [ "$count" -eq 0 ]; then
-    echo "⚠ ไม่พบไฟล์ .ttf ใน $SRC_DIR" >&2
+if [[ ! -d "$FONT_SOURCE_DIR" ]]; then
+    echo "Error: font directory not found: $FONT_SOURCE_DIR" >&2
     exit 1
 fi
-echo "✅ คัดลอกแล้ว $count ไฟล์ฟอนต์"
 
-# รีเฟรชแคชฟอนต์ (fontconfig)
-if command -v fc-cache >/dev/null 2>&1; then
-    echo "กำลังรีเฟรชแคชฟอนต์ (fc-cache)..."
-    fc-cache -f "$FONT_DIR" >/dev/null
-    echo "✅ ติดตั้งฟอนต์และรีเฟรชแคชเรียบร้อยแล้ว"
-else
-    echo "⚠ ไม่มี fc-cache — ติดตั้ง fontconfig เพื่อรีเฟรชแคช" >&2
-    echo "   Debian/Ubuntu : sudo apt install fontconfig" >&2
-    echo "   Fedora/RHEL   : sudo dnf install fontconfig" >&2
-    echo "   Arch          : sudo pacman -S fontconfig" >&2
+mkdir -p -- "$FONT_DIR"
+echo "Source: $FONT_SOURCE_DIR"
+echo "Target: $FONT_DIR"
+echo "Notice: this copies all reviewed fonts; confirm each font's license before use."
+
+count=0
+while IFS= read -r -d '' font_file; do
+    cp -f -- "$font_file" "$FONT_DIR/"
+    count=$((count + 1))
+done < <(find "$FONT_SOURCE_DIR" -type f -iname '*.ttf' -print0)
+
+if (( count == 0 )); then
+    echo "Error: no .ttf files found in $FONT_SOURCE_DIR" >&2
+    exit 1
 fi
 
-# แนะนำว่าตรวจสอบอย่างไร
-echo "ตรวจสอบได้ด้วย:  fc-list | grep -i sarabun   (หรือชื่ออื่น)"
-echo "จับคู่ฟอนต์    :  fc-match \"Sarabun\""
+echo "Copied $count font files."
+if command -v fc-cache >/dev/null 2>&1; then
+    echo "Refreshing the font cache..."
+    fc-cache -f "$FONT_DIR" >/dev/null
+    echo "Done. Restart open applications if the fonts do not appear."
+else
+    echo "Warning: fc-cache is not installed; install fontconfig to refresh the cache." >&2
+fi
+
+echo 'Example: fc-match "Sarabun"'
