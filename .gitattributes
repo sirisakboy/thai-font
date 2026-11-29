@@ -1,0 +1,3 @@
+# Font binaries must never be treated as line-oriented text.
+*.ttf binary
+*.TTF binary
